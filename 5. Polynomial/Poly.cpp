@@ -10,99 +10,137 @@ static bool isZero(double d)
 	return fabs(d) < EPSILON;
 }
 
+Poly::CoefRef::CoefRef(Poly& p, unsigned int exp) : poly(p), exp(exp) {}
+
+Poly::CoefRef::operator double() const
+{
+	return poly.getCoef(exp);
+}
+
+Poly::CoefRef& Poly::CoefRef::operator=(double c)
+{
+	poly.setCoef(exp, c);
+	return *this;
+}
+
+Poly::CoefRef& Poly::CoefRef::operator=(const CoefRef& other)
+{
+	return *this = static_cast<double>(other);
+}
+
 Poly::Poly() {}
 
-Poly::Poly(double d) : coef{d} {}
-
-size_t Poly::getSize() const
+Poly::Poly(double d)
 {
-	size_t n = coef.size();
-	while (n > 0 && isZero(coef[n - 1]))
-		n--;
-	return n;
+	setCoef(0, d);
 }
 
-void Poly::trim()
+double Poly::getCoef(unsigned int exp) const
 {
-	while (!coef.empty() && isZero(coef.back()))
-		coef.pop_back();
+	map<unsigned int, double>::const_iterator it = terms.find(exp);
+	return it != terms.end() ? it->second : 0.0;
 }
 
-double& Poly::operator[](size_t i)
+void Poly::setCoef(unsigned int exp, double c)
 {
-	if (i >= coef.size())
-		coef.resize(i + 1, 0.0);
-	return coef[i];
+	if (isZero(c))
+		terms.erase(exp);
+	else
+		terms[exp] = c;
 }
 
-double Poly::operator[](size_t i) const
+Poly::CoefRef Poly::operator[](unsigned int exp)
 {
-	return i < coef.size() ? coef[i] : 0.0;
+	return CoefRef(*this, exp);
 }
 
-double Poly::operator()(double d) const
+double Poly::operator[](unsigned int exp) const
+{
+	return getCoef(exp);
+}
+
+double Poly::operator()(double x) const
 {
 	double res = 0.0;
-	for (size_t i = 0; i < coef.size(); i++) {
-		res += coef[i] * pow(d, i);
-	}
+	for (map<unsigned int, double>::const_iterator it = terms.begin();
+		 it != terms.end(); ++it)
+		res += it->second * pow(x, it->first);
 	return res;
+}
+
+Poly& Poly::operator+=(const Poly& other)
+{
+	for (map<unsigned int, double>::const_iterator it = other.terms.begin();
+		 it != other.terms.end(); ++it)
+		setCoef(it->first, getCoef(it->first) + it->second);
+	return *this;
+}
+
+Poly& Poly::operator-=(const Poly& other)
+{
+	for (map<unsigned int, double>::const_iterator it = other.terms.begin();
+		 it != other.terms.end(); ++it)
+		setCoef(it->first, getCoef(it->first) - it->second);
+	return *this;
+}
+
+Poly& Poly::operator*=(const Poly& other)
+{
+	map<unsigned int, double> res;
+	for (map<unsigned int, double>::const_iterator i = terms.begin();
+		 i != terms.end(); ++i)
+		for (map<unsigned int, double>::const_iterator j = other.terms.begin();
+			 j != other.terms.end(); ++j)
+			res[i->first + j->first] += i->second * j->second;
+
+	terms.clear();
+	for (map<unsigned int, double>::const_iterator it = res.begin();
+		 it != res.end(); ++it)
+		setCoef(it->first, it->second);
+	return *this;
 }
 
 ostream& operator<<(ostream& os, const Poly& p)
 {
-	bool first = true;
-	for (size_t i = p.getSize(); i-- > 0;) {
-		double c = p[i];
-		if (isZero(c))
-			continue;
+	if (p.terms.empty())
+		return os << 0;
 
-		if (first)
+	for (map<unsigned int, double>::const_reverse_iterator it =
+			 p.terms.rbegin();
+		 it != p.terms.rend(); ++it) {
+		unsigned int exp = it->first;
+		double c = it->second;
+
+		if (it == p.terms.rbegin())
 			os << (c < 0.0 ? "-" : "");
 		else
 			os << (c < 0.0 ? " - " : " + ");
 
 		double a = fabs(c);
-		if (a != 1.0 || i == 0)
+		if (a != 1.0 || exp == 0)
 			os << a;
-		if (i >= 1)
+		if (exp >= 1)
 			os << "x";
-		if (i >= 2)
-			os << "^" << i;
-
-		first = false;
+		if (exp >= 2)
+			os << "^" << exp;
 	}
-	if (first)
-		os << 0;
 	return os;
 }
 
 Poly operator+(const Poly& p1, const Poly& p2)
 {
-	Poly res;
-	for (size_t i = 0; i < max(p1.getSize(), p2.getSize()); i++) {
-		res[i] = p1[i] + p2[i];
-	}
-	res.trim();
-	return res;
+	Poly res = p1;
+	return res += p2;
 }
 
 Poly operator-(const Poly& p1, const Poly& p2)
 {
-	Poly res;
-	for (size_t i = 0; i < max(p1.getSize(), p2.getSize()); i++) {
-		res[i] = p1[i] - p2[i];
-	}
-	res.trim();
-	return res;
+	Poly res = p1;
+	return res -= p2;
 }
 
 Poly operator*(const Poly& p1, const Poly& p2)
 {
-	Poly res;
-	for (size_t i = 0; i < p1.getSize(); i++)
-		for (size_t j = 0; j < p2.getSize(); j++)
-			res[i + j] += p1[i] * p2[j];
-	res.trim();
-	return res;
+	Poly res = p1;
+	return res *= p2;
 }

@@ -1,26 +1,45 @@
 #ifndef POLY_H
 #define POLY_H
 
+#include <map>
 #include <ostream>
-#include <vector>
 
 class Poly {
   public:
+	class CoefRef {
+	  public:
+		operator double() const;
+		CoefRef& operator=(double c);
+		CoefRef& operator=(const CoefRef& other);
+
+	  private:
+		friend class Poly;
+		CoefRef(Poly& p, unsigned int exp);
+
+		Poly& poly;
+		unsigned int exp;
+	};
+
 	Poly();
 	Poly(double d);
 
-	size_t getSize() const;
-	void trim();
+	CoefRef operator[](unsigned int exp);
+	double operator[](unsigned int exp) const;
+	double operator()(double x) const;
 
-	double& operator[](size_t i);
-	double operator[](size_t i) const;
-	double operator()(double d) const;
+	Poly& operator+=(const Poly& other);
+	Poly& operator-=(const Poly& other);
+	Poly& operator*=(const Poly& other);
+
+	friend std::ostream& operator<<(std::ostream& os, const Poly& p);
 
   private:
-	std::vector<double> coef;
+	double getCoef(unsigned int exp) const;
+	void setCoef(unsigned int exp, double c);
+
+	std::map<unsigned int, double> terms;
 };
 
-std::ostream& operator<<(std::ostream& os, const Poly& p);
 Poly operator+(const Poly& p1, const Poly& p2);
 Poly operator-(const Poly& p1, const Poly& p2);
 Poly operator*(const Poly& p1, const Poly& p2);
