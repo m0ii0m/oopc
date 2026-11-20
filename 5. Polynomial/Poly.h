@@ -20,7 +20,7 @@ class Poly {
 		unsigned int exp;
 	};
 
-	Poly();
+	Poly() = default;
 	Poly(double d);
 
 	CoefRef operator[](unsigned int exp);

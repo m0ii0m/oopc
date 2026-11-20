@@ -28,8 +28,6 @@ Poly::CoefRef& Poly::CoefRef::operator=(const CoefRef& other)
 	return *this = static_cast<double>(other);
 }
 
-Poly::Poly() {}
-
 Poly::Poly(double d)
 {
 	setCoef(0, d);
