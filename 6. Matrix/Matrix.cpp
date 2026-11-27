@@ -135,7 +135,6 @@ void Matrix::release()
 	if (data->refCount == 0) {
 		delete data;
 	}
-	data = nullptr;
 }
 
 void Matrix::detach()
