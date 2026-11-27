@@ -5,12 +5,13 @@
 
 using namespace std;
 
-double** Matrix::allocate(unsigned int rows, unsigned int cols)
+Matrix::MatrixData::MatrixData(unsigned int rows, unsigned int cols)
+	: values(nullptr), rows(rows), cols(cols), refCount(1)
 {
 	if (rows == 0 || cols == 0) {
-		return nullptr;
+		return;
 	}
-	double** values = new double*[rows];
+	values = new double*[rows];
 	try {
 		values[0] = new double[rows * cols]();
 	}
@@ -21,10 +22,17 @@ double** Matrix::allocate(unsigned int rows, unsigned int cols)
 	for (unsigned int i = 1; i < rows; i++) {
 		values[i] = values[i - 1] + cols;
 	}
-	return values;
 }
 
-void Matrix::deallocate(double** values)
+Matrix::MatrixData::MatrixData(const MatrixData& other)
+	: MatrixData(other.rows, other.cols)
+{
+	for (unsigned int i = 0; i < rows * cols; i++) {
+		values[0][i] = other.values[0][i];
+	}
+}
+
+Matrix::MatrixData::~MatrixData()
 {
 	if (values != nullptr) {
 		delete[] values[0];
@@ -32,47 +40,72 @@ void Matrix::deallocate(double** values)
 	}
 }
 
-Matrix::Matrix() : values(nullptr), rows(0), cols(0) {}
+Matrix::ElementRef::ElementRef(Matrix& m, unsigned int row, unsigned int col)
+	: matrix(m), row(row), col(col)
+{
+}
+
+Matrix::ElementRef::operator double() const
+{
+	return matrix.read(row, col);
+}
+
+Matrix::ElementRef& Matrix::ElementRef::operator=(double value)
+{
+	matrix.write(row, col, value);
+	return *this;
+}
+
+Matrix::ElementRef& Matrix::ElementRef::operator=(const ElementRef& other)
+{
+	return *this = static_cast<double>(other);
+}
+
+Matrix::ElementRef& Matrix::ElementRef::operator+=(double value)
+{
+	return *this = matrix.read(row, col) + value;
+}
+
+Matrix::ElementRef& Matrix::ElementRef::operator-=(double value)
+{
+	return *this = matrix.read(row, col) - value;
+}
+
+Matrix::ElementRef& Matrix::ElementRef::operator*=(double value)
+{
+	return *this = matrix.read(row, col) * value;
+}
+
+Matrix::Matrix() : data(new MatrixData(0, 0)) {}
 
 Matrix::Matrix(unsigned int rows, unsigned int cols, double value)
-	: values(nullptr), rows(rows), cols(cols)
+	: data(nullptr)
 {
 	if ((rows == 0) != (cols == 0)) {
 		throw InvalidDimensionsException(rows, cols);
 	}
-	values = allocate(rows, cols);
+	data = new MatrixData(rows, cols);
 	for (unsigned int i = 0; i < rows * cols; i++) {
-		values[0][i] = value;
+		data->values[0][i] = value;
 	}
 }
 
-Matrix::Matrix(const Matrix& other)
-	: values(allocate(other.rows, other.cols)), rows(other.rows),
-	  cols(other.cols)
+Matrix::Matrix(const Matrix& other) : data(other.data)
 {
-	for (unsigned int i = 0; i < rows * cols; i++) {
-		values[0][i] = other.values[0][i];
-	}
+	data->refCount++;
 }
 
 Matrix::~Matrix()
 {
-	deallocate(values);
+	release();
 }
 
 Matrix& Matrix::operator=(const Matrix& other)
 {
-	if (this == &other) {
-		return *this;
-	}
-	double** tmp = allocate(other.rows, other.cols);
-	for (unsigned int i = 0; i < other.rows * other.cols; i++) {
-		tmp[0][i] = other.values[0][i];
-	}
-	deallocate(values);
-	values = tmp;
-	rows = other.rows;
-	cols = other.cols;
+	MatrixData* newData = other.data;
+	newData->refCount++;
+	release();
+	data = newData;
 	return *this;
 }
 
@@ -80,7 +113,7 @@ Matrix Matrix::identity(unsigned int size)
 {
 	Matrix m(size, size);
 	for (unsigned int i = 0; i < size; i++) {
-		m.values[i][i] = 1.0;
+		m.data->values[i][i] = 1.0;
 	}
 	return m;
 }
@@ -96,53 +129,90 @@ Matrix Matrix::fromFile(const string& path)
 	return m;
 }
 
+void Matrix::release()
+{
+	data->refCount--;
+	if (data->refCount == 0) {
+		delete data;
+	}
+	data = nullptr;
+}
+
+void Matrix::detach()
+{
+	if (data->refCount == 1) {
+		return;
+	}
+	MatrixData* copy = new MatrixData(*data);
+	data->refCount--;
+	data = copy;
+}
+
 unsigned int Matrix::getRows() const
 {
-	return rows;
+	return data->rows;
 }
 
 unsigned int Matrix::getCols() const
 {
-	return cols;
+	return data->cols;
+}
+
+unsigned int Matrix::getRefCount() const
+{
+	return data->refCount;
 }
 
 bool Matrix::isEmpty() const
 {
-	return rows == 0 || cols == 0;
+	return data->rows == 0 || data->cols == 0;
 }
 
 void Matrix::checkIndex(unsigned int row, unsigned int col) const
 {
-	if (row >= rows || col >= cols) {
-		throw IndexOutOfRangeException(row, col, rows, cols);
+	if (row >= data->rows || col >= data->cols) {
+		throw IndexOutOfRangeException(row, col, data->rows, data->cols);
 	}
 }
 
 void Matrix::checkSameSize(const Matrix& other, const string& operation) const
 {
-	if (rows != other.rows || cols != other.cols) {
-		throw DimensionMismatchException(operation, rows, cols, other.rows,
-										 other.cols);
+	if (data->rows != other.data->rows || data->cols != other.data->cols) {
+		throw DimensionMismatchException(operation, data->rows, data->cols,
+										 other.data->rows, other.data->cols);
 	}
 }
 
-double& Matrix::operator()(unsigned int row, unsigned int col)
+double Matrix::read(unsigned int row, unsigned int col) const
 {
 	checkIndex(row, col);
-	return values[row][col];
+	return data->values[row][col];
+}
+
+void Matrix::write(unsigned int row, unsigned int col, double value)
+{
+	checkIndex(row, col);
+	detach();
+	data->values[row][col] = value;
+}
+
+Matrix::ElementRef Matrix::operator()(unsigned int row, unsigned int col)
+{
+	checkIndex(row, col);
+	return ElementRef(*this, row, col);
 }
 
 double Matrix::operator()(unsigned int row, unsigned int col) const
 {
-	checkIndex(row, col);
-	return values[row][col];
+	return read(row, col);
 }
 
 Matrix& Matrix::operator+=(const Matrix& other)
 {
 	checkSameSize(other, "sum");
-	for (unsigned int i = 0; i < rows * cols; i++) {
-		values[0][i] += other.values[0][i];
+	detach();
+	for (unsigned int i = 0; i < data->rows * data->cols; i++) {
+		data->values[0][i] += other.data->values[0][i];
 	}
 	return *this;
 }
@@ -150,50 +220,53 @@ Matrix& Matrix::operator+=(const Matrix& other)
 Matrix& Matrix::operator-=(const Matrix& other)
 {
 	checkSameSize(other, "difference");
-	for (unsigned int i = 0; i < rows * cols; i++) {
-		values[0][i] -= other.values[0][i];
+	detach();
+	for (unsigned int i = 0; i < data->rows * data->cols; i++) {
+		data->values[0][i] -= other.data->values[0][i];
 	}
 	return *this;
 }
 
 Matrix& Matrix::operator*=(const Matrix& other)
 {
-	if (cols != other.rows) {
-		throw DimensionMismatchException("product", rows, cols, other.rows,
-										 other.cols);
+	if (data->cols != other.data->rows) {
+		throw DimensionMismatchException("product", data->rows, data->cols,
+										 other.data->rows, other.data->cols);
 	}
-	double** res = allocate(rows, other.cols);
-	for (unsigned int i = 0; i < rows; i++) {
-		for (unsigned int j = 0; j < other.cols; j++) {
+	MatrixData* res = new MatrixData(data->rows, other.data->cols);
+	for (unsigned int i = 0; i < res->rows; i++) {
+		for (unsigned int j = 0; j < res->cols; j++) {
 			double sum = 0.0;
-			for (unsigned int k = 0; k < cols; k++) {
-				sum += values[i][k] * other.values[k][j];
+			for (unsigned int k = 0; k < data->cols; k++) {
+				sum += data->values[i][k] * other.data->values[k][j];
 			}
-			res[i][j] = sum;
+			res->values[i][j] = sum;
 		}
 	}
-	unsigned int newCols = other.cols;
-	deallocate(values);
-	values = res;
-	cols = newCols;
+	release();
+	data = res;
 	return *this;
 }
 
 Matrix& Matrix::operator*=(double scalar)
 {
-	for (unsigned int i = 0; i < rows * cols; i++) {
-		values[0][i] *= scalar;
+	detach();
+	for (unsigned int i = 0; i < data->rows * data->cols; i++) {
+		data->values[0][i] *= scalar;
 	}
 	return *this;
 }
 
 bool Matrix::operator==(const Matrix& other) const
 {
-	if (rows != other.rows || cols != other.cols) {
+	if (data == other.data) {
+		return true;
+	}
+	if (data->rows != other.data->rows || data->cols != other.data->cols) {
 		return false;
 	}
-	for (unsigned int i = 0; i < rows * cols; i++) {
-		if (values[0][i] != other.values[0][i]) {
+	for (unsigned int i = 0; i < data->rows * data->cols; i++) {
+		if (data->values[0][i] != other.data->values[0][i]) {
 			return false;
 		}
 	}
@@ -210,10 +283,10 @@ ostream& operator<<(ostream& os, const Matrix& m)
 	if (m.isEmpty()) {
 		return os << "[ empty ]" << endl;
 	}
-	for (unsigned int i = 0; i < m.rows; i++) {
+	for (unsigned int i = 0; i < m.data->rows; i++) {
 		os << "[";
-		for (unsigned int j = 0; j < m.cols; j++) {
-			os << " " << setw(8) << m.values[i][j];
+		for (unsigned int j = 0; j < m.data->cols; j++) {
+			os << " " << setw(8) << m.data->values[i][j];
 		}
 		os << " ]" << endl;
 	}
@@ -234,7 +307,7 @@ istream& operator>>(istream& is, Matrix& m)
 	Matrix tmp(rows, cols);
 	for (int i = 0; i < rows; i++) {
 		for (int j = 0; j < cols; j++) {
-			if (!(is >> tmp.values[i][j])) {
+			if (!(is >> tmp.data->values[i][j])) {
 				throw InvalidFormatException(
 					"expected " + to_string(rows * cols) +
 					" numeric values, could read only " +

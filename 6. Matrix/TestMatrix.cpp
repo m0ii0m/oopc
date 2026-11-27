@@ -262,6 +262,253 @@ void testPassAndReturnByValue()
 	assert(b(1, 2) == 6);
 }
 
+void testCopyConstructorSharesData()
+{
+	cout << "=== testCopyConstructorSharesData ===" << endl;
+	Matrix a = makeA();
+	assert(a.getRefCount() == 1);
+
+	Matrix b(a);
+	assert(a.getRefCount() == 2);
+	assert(b.getRefCount() == 2);
+
+	Matrix c = b;
+	assert(a.getRefCount() == 3);
+
+	{
+		Matrix d(c);
+		assert(a.getRefCount() == 4);
+	}
+	assert(a.getRefCount() == 3);
+}
+
+void testAssignmentSharesData()
+{
+	cout << "=== testAssignmentSharesData ===" << endl;
+	Matrix a = makeA();
+	Matrix b = makeB();
+	Matrix bCopy(b);
+	assert(b.getRefCount() == 2);
+
+	b = a;
+	assert(a.getRefCount() == 2);
+	assert(b.getRefCount() == 2);
+	assert(bCopy.getRefCount() == 1);
+	assert(bCopy == makeB());
+
+	Matrix empty;
+	empty = a;
+	assert(a.getRefCount() == 3);
+}
+
+void testSelfAssignmentKeepsRefCount()
+{
+	cout << "=== testSelfAssignmentKeepsRefCount ===" << endl;
+	Matrix a = makeA();
+	Matrix& alias = a;
+	a = alias;
+	assert(a.getRefCount() == 1);
+
+	Matrix b(a);
+	b = a;
+	assert(a.getRefCount() == 2);
+	b = b;
+	assert(a.getRefCount() == 2);
+	assert(b == makeA());
+}
+
+void testChainedAssignmentSharesData()
+{
+	cout << "=== testChainedAssignmentSharesData ===" << endl;
+	Matrix a;
+	Matrix b;
+	Matrix c = makeA();
+	a = b = c;
+	assert(c.getRefCount() == 3);
+}
+
+void testReadDoesNotDetach()
+{
+	cout << "=== testReadDoesNotDetach ===" << endl;
+	Matrix a = makeA();
+	Matrix b(a);
+
+	double sum = 0.0;
+	for (unsigned int i = 0; i < b.getRows(); i++) {
+		for (unsigned int j = 0; j < b.getCols(); j++) {
+			sum += b(i, j);
+		}
+	}
+	assert(sum == 21);
+	double x = b(1, 1);
+	assert(x == 5);
+	cout << "b(0, 2) = " << b(0, 2) << endl;
+	assert(b(0, 0) == 1);
+	assert(a.getRefCount() == 2);
+	assert(b.getRefCount() == 2);
+}
+
+void testWriteDetaches()
+{
+	cout << "=== testWriteDetaches ===" << endl;
+	Matrix a = makeA();
+	Matrix b(a);
+	Matrix c(a);
+	assert(a.getRefCount() == 3);
+
+	b(0, 0) = 100;
+	assert(b.getRefCount() == 1);
+	assert(a.getRefCount() == 2);
+	assert(b(0, 0) == 100);
+	assert(a(0, 0) == 1);
+	assert(c(0, 0) == 1);
+
+	b(1, 1) = 200;
+	assert(b.getRefCount() == 1);
+	assert(a(1, 1) == 5);
+
+	c(1, 2) += 1;
+	assert(c.getRefCount() == 1);
+	assert(a.getRefCount() == 1);
+	assert(c(1, 2) == 7);
+	assert(a(1, 2) == 6);
+}
+
+void testElementCopyBetweenSharingMatrices()
+{
+	cout << "=== testElementCopyBetweenSharingMatrices ===" << endl;
+	Matrix a = makeA();
+	Matrix b(a);
+
+	b(0, 0) = a(1, 2);
+	assert(b(0, 0) == 6);
+	assert(a(0, 0) == 1);
+	assert(a.getRefCount() == 1);
+	assert(b.getRefCount() == 1);
+}
+
+void testCopyOutlivesOriginalRefCount()
+{
+	cout << "=== testCopyOutlivesOriginalRefCount ===" << endl;
+	Matrix* original = new Matrix(makeA());
+	Matrix copy(*original);
+	assert(copy.getRefCount() == 2);
+
+	delete original;
+	assert(copy.getRefCount() == 1);
+	assert(copy == makeA());
+}
+
+Matrix passByValue(Matrix m, unsigned int expectedRefCount)
+{
+	assert(m.getRefCount() == expectedRefCount);
+	return m;
+}
+
+void testPassByValueSharesData()
+{
+	cout << "=== testPassByValueSharesData ===" << endl;
+	Matrix a = makeA();
+	Matrix b = passByValue(a, 2);
+	assert(a.getRefCount() == 2);
+	assert(b == a);
+}
+
+void testArithmeticDetachesOnlyTheResult()
+{
+	cout << "=== testArithmeticDetachesOnlyTheResult ===" << endl;
+	Matrix a = makeA();
+	Matrix shared(a);
+
+	a += makeA();
+	assert(a.getRefCount() == 1);
+	assert(shared.getRefCount() == 1);
+	assert(shared == makeA());
+
+	Matrix c(a);
+	c *= 3;
+	assert(a == 2.0 * makeA());
+	assert(c == 6.0 * makeA());
+
+	Matrix d(a);
+	Matrix e(a);
+	d *= makeB();
+	assert(d.getRefCount() == 1);
+	assert(e.getRefCount() == 2);
+	assert(e == 2.0 * makeA());
+
+	Matrix sum = a + makeA();
+	assert(sum.getRefCount() == 1);
+	assert(a.getRefCount() == 2);
+}
+
+void testReadReplacesSharedMatrixOnly()
+{
+	cout << "=== testReadReplacesSharedMatrixOnly ===" << endl;
+	Matrix a = makeB();
+	Matrix b(a);
+	istringstream in("2 3  1 2 3  4 5 6");
+	in >> b;
+	assert(b == makeA());
+	assert(a == makeB());
+	assert(a.getRefCount() == 1);
+	assert(b.getRefCount() == 1);
+}
+
+void testFailuresKeepDataShared()
+{
+	cout << "=== testFailuresKeepDataShared ===" << endl;
+	Matrix a = makeA();
+	Matrix b(a);
+
+	try {
+		b(9, 9) = 1;
+		assert(false);
+	}
+	catch (const IndexOutOfRangeException& e) {
+		cout << "caught IndexOutOfRangeException: " << e.what() << endl;
+	}
+	assert(a.getRefCount() == 2);
+
+	try {
+		b += makeB();
+		assert(false);
+	}
+	catch (const DimensionMismatchException& e) {
+		cout << "caught DimensionMismatchException: " << e.what() << endl;
+	}
+	assert(a.getRefCount() == 2);
+
+	ifstream file("data/missing_values.txt");
+	assert(file.is_open());
+	try {
+		file >> b;
+		assert(false);
+	}
+	catch (const InvalidFormatException& e) {
+		cout << "caught InvalidFormatException: " << e.what() << endl;
+	}
+	assert(a.getRefCount() == 2);
+	assert(b == makeA());
+}
+
+void demoReferenceCounting()
+{
+	cout << "=== demoReferenceCounting ===" << endl;
+	Matrix a = makeA();
+	cout << "a created: refCount " << a.getRefCount() << endl;
+	Matrix b(a);
+	cout << "b(a): refCount " << a.getRefCount() << endl;
+	Matrix c;
+	c = a;
+	cout << "c = a: refCount " << a.getRefCount() << endl;
+	cout << "read c(1, 1) = " << c(1, 1) << ": refCount " << a.getRefCount()
+		 << endl;
+	c(1, 1) = 0;
+	cout << "write c(1, 1) = 0: refCount a " << a.getRefCount() << ", c "
+		 << c.getRefCount() << endl;
+}
+
 void testAddition()
 {
 	cout << "=== testAddition ===" << endl;
@@ -599,6 +846,20 @@ int main()
 	testChainedAssignment();
 	testCopyOutlivesOriginal();
 	testPassAndReturnByValue();
+
+	testCopyConstructorSharesData();
+	testAssignmentSharesData();
+	testSelfAssignmentKeepsRefCount();
+	testChainedAssignmentSharesData();
+	testReadDoesNotDetach();
+	testWriteDetaches();
+	testElementCopyBetweenSharingMatrices();
+	testCopyOutlivesOriginalRefCount();
+	testPassByValueSharesData();
+	testArithmeticDetachesOnlyTheResult();
+	testReadReplacesSharedMatrixOnly();
+	testFailuresKeepDataShared();
+	demoReferenceCounting();
 
 	testAddition();
 	testSubtraction();
