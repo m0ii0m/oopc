@@ -5,22 +5,23 @@
 
 class Book {
   public:
-	Book() : nop(0), borrowed(false) {}
-	Book(std::string author, std::string category, unsigned int nop,
+	Book() : pages(0), borrowed(false) {}
+	Book(std::string author, std::string category, unsigned int pages,
 		 bool borrowed)
-		: author(author), category(category), nop(nop), borrowed(borrowed)
+		: author(author), category(category), pages(pages), borrowed(borrowed)
 	{
 	}
 
 	friend std::ostream& operator<<(std::ostream& os, const Book& b)
 	{
 		os << "author: " << b.author << " / category: " << b.category
-		   << " / nop: " << b.nop << " / borrowed: " << std::boolalpha << b.borrowed;
+		   << " / pages: " << b.pages << " / status: "
+		   << (b.borrowed ? "borrowed" : "on the bookshelf");
 		return os;
 	}
 
 	std::string author;
 	std::string category;
-	unsigned int nop;
+	unsigned int pages;
 	bool borrowed;
 };

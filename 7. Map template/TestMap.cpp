@@ -1,6 +1,7 @@
 #include "Employee.h"													// Defines class Employee
 #include "Map.h"														// Defines template Map<Key, Value>
 #include "Book.h"
+#include <cassert>
 #include <iostream>
 #include <string>
 
@@ -12,7 +13,9 @@ typedef Map<string, Book> Library;
 
 void addEmployees(Database& database);
 void modifyEmployees(Database& database);
-void testKeyNotInDB(Database& database);
+void testDuplicateKey(Database& database);
+void testKeyNotInDB(const Database& database);
+void testEmptyMapCopy();
 void testBooks();
 
 int main() {
@@ -30,14 +33,14 @@ int main() {
 
 	cout << "Database after the assignment:" << endl << database << endl;
 
-	// Tests
-	// Key already in DB
-	database.add(510212881, Employee("Ludovic Régnier", "client", 22));
-	testKeyNotInDB(database);
 
-	cout << "Database after tests:" << endl << database << endl;
+	testDuplicateKey(database);
+	testKeyNotInDB(database);
+	testEmptyMapCopy();
 
 	testBooks();
+
+	cout << "All tests passed" << endl;
 }
 
 void addEmployees(Database& database) {
@@ -56,24 +59,80 @@ void modifyEmployees(Database& database) {
 	employeePtr->age = 29;												// Modify the age of employee
 }
 
-void testKeyNotInDB(Database& database) {
-    ID id = 1000;
-    Employee* employeePtr = database.find(id);
-    if(employeePtr == nullptr) {
-        cout << "Key '" << id << "' not found in database" << endl;
-    }
+void testDuplicateKey(Database& database) {
+	ID id = 510212881;
+	size_t sizeBefore = database.getSize();
+
+	bool inserted = database.add(id, Employee("Piotr Wisniewski", "manager", 40));
+
+	assert(!inserted);
+	assert(database.getSize() == sizeBefore);
+	Employee* employeePtr = database.find(id);
+	assert(employeePtr != nullptr);
+	assert(employeePtr->name == "Piotr Wisniewski");
+	assert(employeePtr->position == "manager");
+	assert(employeePtr->age == 40);
+}
+
+void testKeyNotInDB(const Database& database) {
+	assert(database.find(1000) == nullptr);
+}
+
+void testEmptyMapCopy() {
+	Database empty;
+	Database copy = empty;
+	bool inserted1 = copy.add(1, Employee("Test", "tester", 30));
+	bool inserted2 = copy.add(2, Employee("Test2", "tester", 31));
+	assert(inserted1 && inserted2);
+	assert(copy.getSize() == 2);
+	assert(empty.getSize() == 0);
+
+	Database assigned;
+	assigned.add(3, Employee("Test3", "tester", 32));
+	assigned = empty;
+	assert(assigned.getSize() == 0);
+	assert(assigned.find(3) == nullptr);
+	bool inserted = assigned.add(4, Employee("Test4", "tester", 33));
+	assert(inserted);
+	assert(assigned.getSize() == 1);
+}
+
+bool borrowBook(Library& library, const string& title) {
+	Book* bookPtr = library.find(title);
+	if (bookPtr == nullptr || bookPtr->borrowed)
+		return false;
+	bookPtr->borrowed = true;
+	return true;
 }
 
 void testBooks() {
-    Library library;
-    library.add("The Lord of the Rings", Book("J.R.R. Tolkien", "Fantasy", 1216, false));
-    library.add("Le Comte de Monte-Cristo", Book("Alexandre Dumas", "Novel", 1500, false));
+	Library library;
+	library.add("The Lord of the Rings", Book("J.R.R. Tolkien", "Fantasy", 1216, false));
+	library.add("Le Comte de Monte-Cristo", Book("Alexandre Dumas", "Novel", 1500, false));
+	library.add("Dune", Book("Frank Herbert", "Science fiction", 896, false));
 
-    cout << "Original library:\n" << library << endl;
+	cout << "Original library:" << endl << library << endl;
 
-    Book* BookPtr = library.find("Le Comte de Monte-Cristo");
-    BookPtr->borrowed = true;
-    BookPtr->nop = 1499;
+	Library libraryCopy = library;
 
-    cout << "Modified library:\n" << library << endl;
+	bool borrowedOk = borrowBook(library, "Le Comte de Monte-Cristo");
+	assert(borrowedOk);
+	assert(library.find("Le Comte de Monte-Cristo")->borrowed);
+	bool borrowedTwice = borrowBook(library, "Le Comte de Monte-Cristo");
+	assert(!borrowedTwice);
+	bool borrowedMissing = borrowBook(library, "Harry Potter");
+	assert(!borrowedMissing);
+
+	size_t sizeBefore = library.getSize();
+	bool inserted = library.add("Dune", Book("Frank Herbert", "Science fiction", 912, false));
+	assert(!inserted);
+	assert(library.getSize() == sizeBefore);
+	assert(library.find("Dune")->pages == 912);
+
+	assert(library.find("Harry Potter") == nullptr);
+
+	assert(!libraryCopy.find("Le Comte de Monte-Cristo")->borrowed);
+	assert(libraryCopy.find("Dune")->pages == 896);
+
+	cout << "Modified library:" << endl << library << endl;
 }

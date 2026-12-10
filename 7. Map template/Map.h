@@ -1,37 +1,15 @@
 #pragma once
 
 #include <cstddef>
-#include <exception>
 #include <ostream>
-#include <string>
-
-class MapException : public std::exception {
-  public:
-	explicit MapException(const std::string& message) : message(message) {}
-	const char* what() const noexcept override
-	{
-		return message.c_str();
-	}
-
-  private:
-	std::string message;
-};
-
-class ElementNotFoundException : public MapException {
-  public:
-	ElementNotFoundException() : MapException("Element not found") {}
-};
 
 template <class K, class V> class Map {
   public:
-	Map()
+	Map() : keys(nullptr), values(nullptr), size(0), capacity(0)
 	{
-		capacity = 1;
-		keys = new K[capacity];
-		values = new V[capacity];
-		size = 0;
+		allocate(1);
 	}
-	Map(const Map& m)
+	Map(const Map& m) : keys(nullptr), values(nullptr), size(0), capacity(0)
 	{
 		copy(m);
 	}
@@ -40,43 +18,42 @@ template <class K, class V> class Map {
 		release();
 	}
 
-	void add(const K& key, const V& value)
+	bool add(const K& key, const V& value)
 	{
-		if (size == capacity) {
-			K* keys_tmp = new K[capacity * 2];
-			V* values_tmp = new V[capacity * 2];
-			for (size_t i = 0; i < size; i++) {
-				keys_tmp[i] = keys[i];
-				values_tmp[i] = values[i];
-			}
-			release();
-			keys = keys_tmp;
-			values = values_tmp;
-			capacity *= 2;
+		V* existing = find(key);
+		if (existing != nullptr) {
+			*existing = value;
+			return false;
 		}
-		V* tmp = find(key);
-		if (tmp == nullptr) {
-			keys[size] = key;
-			values[size] = value;
-			size++;
-			return;
-		}
-		for (size_t i = 0; i < size; i++) {
-			if (keys[i] == key) {
-				values[i] = value;
-				return;
-			}
-		}
+		if (size == capacity)
+			grow();
+		keys[size] = key;
+		values[size] = value;
+		size++;
+		return true;
 	}
 
 	V* find(const K& key)
 	{
-		for (size_t i = 0; i < size; i++) {
+		for (std::size_t i = 0; i < size; i++) {
 			if (keys[i] == key)
 				return &values[i];
 		}
-		// throw ElementNotFoundException();
 		return nullptr;
+	}
+
+	const V* find(const K& key) const
+	{
+		for (std::size_t i = 0; i < size; i++) {
+			if (keys[i] == key)
+				return &values[i];
+		}
+		return nullptr;
+	}
+
+	std::size_t getSize() const
+	{
+		return size;
 	}
 
 	Map& operator=(const Map& m)
@@ -91,7 +68,7 @@ template <class K, class V> class Map {
 	friend std::ostream& operator<<(std::ostream& os, const Map<K, V>& m)
 	{
 		os << "[\n";
-		for (size_t i = 0; i < m.size; i++) {
+		for (std::size_t i = 0; i < m.size; i++) {
 			os << "(" << m.keys[i] << ") : (" << m.values[i] << "),\n";
 		}
 		os << "]";
@@ -104,6 +81,26 @@ template <class K, class V> class Map {
 	std::size_t size;
 	std::size_t capacity;
 
+	void allocate(std::size_t cap)
+	{
+		keys = new K[cap];
+		values = new V[cap];
+		capacity = cap;
+	}
+
+	void grow()
+	{
+		K* oldKeys = keys;
+		V* oldValues = values;
+		allocate(capacity * 2);
+		for (std::size_t i = 0; i < size; i++) {
+			keys[i] = oldKeys[i];
+			values[i] = oldValues[i];
+		}
+		delete[] oldKeys;
+		delete[] oldValues;
+	}
+
 	void release()
 	{
 		delete[] keys;
@@ -112,13 +109,11 @@ template <class K, class V> class Map {
 
 	void copy(const Map& m)
 	{
-		keys = new K[m.size];
-		values = new V[m.size];
-		for (size_t i = 0; i < m.size; i++) {
+		allocate(m.size < 1 ? 1 : m.size);
+		for (std::size_t i = 0; i < m.size; i++) {
 			keys[i] = m.keys[i];
 			values[i] = m.values[i];
 		}
 		size = m.size;
-		capacity = m.size < 2 ? 1 : m.size;
 	}
 };
