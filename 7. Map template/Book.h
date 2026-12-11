@@ -12,16 +12,16 @@ class Book {
 	{
 	}
 
-	friend std::ostream& operator<<(std::ostream& os, const Book& b)
-	{
-		os << "author: " << b.author << " / category: " << b.category
-		   << " / pages: " << b.pages << " / status: "
-		   << (b.borrowed ? "borrowed" : "on the bookshelf");
-		return os;
-	}
-
 	std::string author;
 	std::string category;
 	unsigned int pages;
 	bool borrowed;
 };
+
+inline std::ostream& operator<<(std::ostream& os, const Book& b)
+{
+	os << "author: " << b.author << " / category: " << b.category
+	   << " / pages: " << b.pages << " / status: "
+	   << (b.borrowed ? "borrowed" : "on the bookshelf");
+	return os;
+}

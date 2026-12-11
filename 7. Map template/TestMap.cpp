@@ -16,9 +16,17 @@ void modifyEmployees(Database& database);
 void testDuplicateKey(Database& database);
 void testKeyNotInDB(const Database& database);
 void testEmptyMapCopy();
+void testEmployees();
 void testBooks();
 
 int main() {
+	testEmployees();
+	testBooks();
+
+	cout << "All tests passed" << endl;
+}
+
+void testEmployees() {
 	Database database;
 	addEmployees(database);
 
@@ -33,14 +41,9 @@ int main() {
 
 	cout << "Database after the assignment:" << endl << database << endl;
 
-
 	testDuplicateKey(database);
 	testKeyNotInDB(database);
 	testEmptyMapCopy();
-
-	testBooks();
-
-	cout << "All tests passed" << endl;
 }
 
 void addEmployees(Database& database) {
